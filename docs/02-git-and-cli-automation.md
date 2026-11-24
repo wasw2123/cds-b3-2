@@ -110,7 +110,7 @@ import argparse
 def build_parser() -> argparse.ArgumentParser:
     # 공통 옵션을 별도 파서로 분리 (add_help=False 필수!)
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--model", default="gpt-5-mini", help="사용할 AI 모델")
+    common.add_argument("--model", default="gpt-5.4-mini", help="사용할 AI 모델")
     common.add_argument("--temperature", type=float, default=0.2, help="생성 무작위성 (0.0~2.0)")
     common.add_argument("--max-tokens", type=int, default=600, help="최대 출력 토큰 수")
     common.add_argument("--safe-mode", action="store_true", help="민감정보 마스킹 및 diff 제한")
