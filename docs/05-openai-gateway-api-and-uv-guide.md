@@ -22,14 +22,16 @@
 
 ### 2) 사용 가능한 GPT(OpenAI) CHAT 모델과 차감 배수
 
-| 모델 ID | 표시 이름 | Modality | 차감 배수 | 추천 용도 |
+| 모델 ID | 표시 이름 | Modality | 차감 배수 | 파라미터 호환성 & 추천 용도 |
 | :--- | :--- | :---: | :---: | :--- |
-| **`gpt-5-mini`** | GPT-5 Mini | CHAT | **0.5** | **기본값 추천** (공식 예제 모델, 빠르고 크레딧 절약) |
-| **`gpt-5.4-mini`** | GPT-5.4 mini | CHAT | **0.5** | 경량 대안 (`--model gpt-5.4-mini`로 비교 테스트 추천) |
+| **`gpt-5.4-mini`** | GPT-5.4 mini | CHAT | **0.5** | **기본값 강력 추천** (`temperature`, `max_tokens` 모두 정상 동작 확인 완료!) |
+| `gpt-5-mini` | GPT-5 Mini | CHAT | **0.5** | 추론 계열 모델 — `temperature`, `max_tokens` 포함 시 `502 provider_error` 발생 (생략 시만 동작) |
 | `gpt-5.4` | GPT-5.4 | CHAT | 1 | 복잡한 대규모 diff 요약이 필요할 때 |
 | `gpt-5.5` | GPT-5.5 | CHAT | 2 | 최고 품질이 필요할 때 (차감 2배 주의) |
 
-> **비용(크레딧) 관리 팁**: 개발·테스트 단계에서는 반드시 차감 배수가 `0.5`인 **`gpt-5-mini`**(또는 `gpt-5.4-mini`)를 기본 모델로 사용하고, 로직 검증은 `pytest` + `MockTransport`로 크레딧 차감 없이 수행하세요.
+> **실전 테스트로 확인된 중요 사실**:
+> - `gpt-5-mini`는 `temperature`나 `max_tokens`를 보내면 업스트림(OpenAI)에서 거부하여 게이트웨이가 `502 Provider returned an error`를 반환합니다.
+> - 반면 **`gpt-5.4-mini`**는 차감 배수가 똑같이 `0.5`이면서 `temperature`와 `max_tokens` 파라미터가 모두 `200 OK`로 정상 동작합니다. 따라서 미션 요구사항(`--temperature`, `--max-tokens` 제어)을 만족하는 기본 모델로 **`gpt-5.4-mini`**를 사용합니다.
 
 ---
 

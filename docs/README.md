@@ -14,6 +14,7 @@
 | 3 | [03-prompt-engineering-and-validation.md](./03-prompt-engineering-and-validation.md) | 커밋/PR 실무 컨벤션, 프롬프트 설계 원칙, AI 출력 검증(Validation) 및 후처리 전략 |
 | 4 | [04-security-and-dev-fundamentals.md](./04-security-and-dev-fundamentals.md) | 민감정보 마스킹(Safe Mode), 모듈 분리, 타입 힌트, Mock 테스트, 좋은 README와 셀프 점검 질문 |
 | 5 | [05-openai-gateway-api-and-uv-guide.md](./05-openai-gateway-api-and-uv-guide.md) | **맞춤 심화**: 교육장 AI Gateway(`copa.codyssey.kr`) OpenAI 호환 GPT REST API(`httpx`), 모델/차감 배수, `uv`, `pytest`+`MockTransport`, 보너스 과제 팁 |
+| 6 | [06-implementation-guide.md](./06-implementation-guide.md) | **실전 구현 가이드**: 정답 코드 없이 스스로 완성하는 Step 0 ~ Step 7 파일 구조, 함수 시그니처(뼈대), TODO 체크리스트 |
 
 ---
 
