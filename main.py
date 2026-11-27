@@ -17,7 +17,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     common.add_argument("--model", default="gpt-5.4-mini", help="사용할 AI Model")
     common.add_argument("--temperature", type=float, default=0.2, help="생성 무작위성")
-    common.add_argument("--max-tokens", type=int, default=600, help="최대 출력 토큰 수")
+    common.add_argument(
+        "--max-tokens",
+        type=int,
+        default=600,
+        help="최대 출력 토큰 수 (너무 작으면 출력 절단·컨텍스트 손실 발생 주의; commit 300~500 / pr 600~1200 권장)",
+    )
     common.add_argument("--timeout", type=float, default=30.0, help="응답 대기 시간")
     common.add_argument("--safe-mode", action=argparse.BooleanOptionalAction, default=True, help="민감정보 마스킹 및 diff 크기 제한(기본값 켜짐 / 끄려면 --no-safe-mode)")
     common.add_argument("--max-files", type=int, default=10, help="최대 변경 파일 수")
@@ -104,6 +109,13 @@ def main() -> int:
             result = validate_and_format_commit(raw_text=ai_res.content, changed_files=git_ctx.changed_files)
         elif args.command == "pr":
             result = validate_and_format_pr(raw_text=ai_res.content)
+
+        # max_tokens 상한 도달로 출력이 중간에 잘린 경우(finish_reason == "length") 절단 경고 기록
+        if ai_res.finish_reason == "length":
+            result.warnings.append(
+                f"응답이 max_tokens({config.max_tokens}) 상한에 도달해 출력이 절단되었습니다(finish_reason=length). "
+                "후반부 컨텍스트(본문/How to Test 등)가 손실되었을 수 있으므로 --max-tokens 값을 늘려 재실행하세요."
+            )
 
         if result.is_valid:
             break
