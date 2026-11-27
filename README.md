@@ -35,6 +35,7 @@ cds-b3-2/
 │   ├── prompts.py       # commit / pr 시스템·유저 프롬프트 조립 (ConventionConfig)
 │   └── validator.py     # 코드펜스 제거, 길이·섹션·불릿·파일명 검증 및 후처리
 ├── docs/                # 미션 명세서 및 학습·설계 문서
+├── .ai-gitgen.yml       # 팀 커밋/PR 컨벤션 설정 파일 (YAML)
 ├── .env.example         # 환경변수 설정 템플릿
 ├── pyproject.toml       # 프로젝트 메타데이터 및 의존성 정의
 └── README.md            # 사용 가이드 문서
@@ -127,6 +128,7 @@ uv run python main.py pr --help
 | `--safe-mode` / `--no-safe-mode` | 공통 | `True` (켜짐) | 민감정보 마스킹 및 diff 크기 제한 ON/OFF |
 | `--max-files` | 공통 | `10` | Safe Mode 시 전송할 최대 파일 수 |
 | `--max-lines` | 공통 | `200` | Safe Mode 시 전송할 최대 diff 줄 수 |
+| `--config` | 공통 | `./.ai-gitgen.yml` | 팀 컨벤션 YAML 설정 파일 경로 (`--config ""`로 미적용 가능) |
 | `--staged` | `commit` | `False` | `git diff --staged` 변경 사항만 수집 |
 | `--base` | `pr` | `None` | 비교 기준 브랜치 지정 (`git diff <base>...HEAD`) |
 
@@ -306,4 +308,102 @@ feat: CLI 서브커맨드와 PR 프롬프트/검증 로직 추가
   [INFO] Git diff 수집 완료. 105줄
   [INFO] AI API 요청 중...
   [DONE] 생성 완료 (AI API 호출 횟수: 1회)
+  ```
+
+---
+
+### 커밋/PR 템플릿 커스터마이징 (팀 컨벤션 및 적용 전/후 비교)
+
+#### 정의한 팀 컨벤션 (`.ai-gitgen.yml`)
+프로젝트 루트의 `.ai-gitgen.yml`을 `pyyaml`로 읽어 `ConventionConfig`에 주입하며, `--config` 옵션으로 경로를 지정하거나 `--config ""`로 비활성화할 수 있습니다.
+
+```yaml
+commit_types:
+  - feat
+  - fix
+  - docs
+  - refactor
+  - test
+  - chore
+use_scope: true
+commit_title_max_len: 50
+pr_title_max_len: 80
+language: ko
+extra_rules:
+  - "커밋 제목에 변경 모듈명을 스코프로 표기할 것 (예: feat(sanitizer): ...)"
+  - "PR 본문은 정중한 해요체로 작성하고, 맨 아래에 '## Checklist' 섹션('- [ ] 로컬 실행 확인')을 포함할 것"
+```
+
+| 규칙 항목 | 적용 전 (기본 `ConventionConfig`) | 적용 후 (`.ai-gitgen.yml`) |
+| :--- | :--- | :--- |
+| 제목 형식 | `<type>: <제목>` | **`<type>(<scope>): <제목>`** (`use_scope: true`) |
+| 문체 / 톤 | 기본 간결체 (`~함`, `~추가`) | **정중한 해요체** (`~해요`, `~추가했어요`) |
+| PR 추가 섹션 | `Why`, `What`, `How to Test` | 기존 3개 섹션 + **`## Checklist` (`- [ ] 로컬 실행 확인`)** |
+
+#### 커밋 메시지 생성 비교 (동일 diff 97줄 기준)
+
+- **적용 전 (`uv run python main.py commit --config ""`)**:
+  ```text
+  --- Commit Message ---
+  feat: 설정 파일로 커밋/PR 형식 지원
+
+  - main.py에서 `--config` 옵션과 `.ai-gitgen.yml` 로드 로직을 추가해 컨벤션 설정을 읽도록 변경
+  - src/prompts.py에서 `use_scope` 여부에 따라 커밋/PR 제목 형식을 `<type>(<scope>)` 또는 `<type>`로 동적으로 생성하도록 수정
+  ----------------------
+  ```
+- **적용 후 (`uv run python main.py commit --config ./.ai-gitgen.yml`)**:
+  ```text
+  --- Commit Message ---
+  feat(prompts): 커밋·PR 제목 스코프 옵션 추가
+
+  - main.py에서 .ai-gitgen.yml 설정을 읽어 ConventionConfig를 로드하고, build_commit_prompts/build_pr_prompts에 전달하도록 변경했어요.
+  - src/prompts.py에서 use_scope 값에 따라 `<type>(<scope>)` 또는 `<type>` 형식으로 출력 템플릿을 동적으로 생성하도록 수정했어요.
+  - .ai-gitgen.yml 추가로 기본 설정 파일 경로를 지원하도록 했어요.
+  ----------------------
+  ```
+
+#### PR 제목/본문 생성 비교 (동일 diff 97줄 기준)
+
+- **적용 전 (`uv run python main.py pr --config ""`)**:
+  ```text
+  --- PR Title ---
+  feat: 설정 파일로 커밋/PR 제목 포맷을 유연하게 지정
+
+  --- PR Body ---
+  ## Why
+  - 팀별 커밋/PR 작성 규칙이 달라 제목 포맷을 설정으로 제어할 필요가 있음
+  - 기존에는 고정된 형식만 지원해 scope 사용 여부를 바꾸기 어려웠음
+
+  ## What
+  - `.ai-gitgen.yml` 설정 파일을 읽어 `ConventionConfig`를 적용하도록 추가함
+  - `main.py`에 `--config` 옵션과 설정 로딩 로직을 추가함
+  - `src/prompts.py`에서 `use_scope` 값에 따라 커밋/PR 제목 포맷을 동적으로 생성하도록 변경함
+
+  ## How to Test
+  - `.ai-gitgen.yml`에 `use_scope: true/false`를 넣고 커밋/PR 생성 결과의 제목 형식을 확인함
+  - `--config` 경로를 지정했을 때 설정이 정상 반영되는지 확인함
+  - 설정 파일이 없거나 비어 있어도 기본 포맷으로 동작하는지 확인함
+  ```
+- **적용 후 (`uv run python main.py pr --config ./.ai-gitgen.yml`)**:
+  ```text
+  --- PR Title ---
+  feat(prompts): PR/커밋 제목 스코프 규칙과 설정 로딩 추가
+
+  --- PR Body ---
+  ## Why
+  - PR과 커밋 제목 형식을 저장소별 규칙에 맞게 유연하게 적용할 수 있도록 해요.
+  - 설정 파일이 있으면 스코프 포함 여부를 자동으로 반영해 메시지 생성 일관성을 높이려는 목적이에요.
+
+  ## What
+  - `.ai-gitgen.yml` 설정 파일을 읽어 `ConventionConfig`를 로드하도록 추가했어요.
+  - `main.py`에 `--config` 옵션을 추가해 사용자 정의 설정 경로를 받을 수 있게 했어요.
+  - `src/prompts.py`에서 커밋/PR 프롬프트의 제목 형식을 스코프 포함 여부에 따라 동적으로 바꾸도록 수정했어요.
+
+  ## How to Test
+  - `./.ai-gitgen.yml` 파일을 두고 `use_scope` 값을 바꿔가며 PR/커밋 제목 형식이 달라지는지 확인해요.
+  - `python main.py pr --config ./.ai-gitgen.yml` 실행 후 생성되는 프롬프트에 스코프 형식이 반영되는지 확인해요.
+  - `python main.py commit --config ./.ai-gitgen.yml` 실행 후 커밋 제목 형식이 설정값에 맞는지 확인해요.
+
+  ## Checklist
+  - [ ] 로컬 실행 확인
   ```
