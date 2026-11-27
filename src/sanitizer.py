@@ -1,5 +1,5 @@
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 
 
@@ -9,6 +9,9 @@ class SafeModePolicy:
     max_files: int = 10
     max_lines: int = 200
     mask_secrets: bool = True
+    exclude_files: list[str] = field(
+        default_factory=lambda: [".env", "uv.lock", "package-lock.json", ".pem", ".key"]
+    )
 
 @dataclass
 class SanitizeResult:
@@ -18,6 +21,7 @@ class SanitizeResult:
     truncated_lines: bool
     original_line_count: int
     final_line_count: int
+    exclude_files_count: int
 
 MASK_PATTERN = [
     (re.compile(r"01[016789]-\d{3,4}-\d{4}"), "[REDACTED_PHONE]"),
@@ -40,7 +44,7 @@ def mask_sensitive_data(text: str) -> tuple[str, int]:
 
     return text, total_count
 
-def limit_diff_size(diff_text: str, max_files: int = 10, max_lines: int = 200) -> tuple[str, bool, bool]:
+def limit_diff_size(diff_text: str, max_files: int = 10, max_lines: int = 200, exclude_files: list[str] | None = None) -> tuple[str, bool, bool, int]:
     """
     diff_text를 받으면 파일 수와 줄 수를 기준으로 제한합니다.
     제한된 diff_text와 파일 제한됐는지, 줄이 제한됐는지를 반환합니다.
@@ -50,14 +54,27 @@ def limit_diff_size(diff_text: str, max_files: int = 10, max_lines: int = 200) -
     truncated_files = False
     truncated_lines = False
     file_count = 0
+    exclude_files_count = 0
     kept_lines = []
+    skip_current_file = False
     
     for line in lines:
         if line.startswith("diff --git"):
+
+            if exclude_files and any(pattern in line for pattern in exclude_files):
+                exclude_files_count += 1
+                skip_current_file = True
+                continue
+
+            skip_current_file = False
             file_count += 1
             if file_count > max_files:
                 truncated_files = True
                 break
+
+        if skip_current_file:
+            continue
+
         kept_lines.append(line)
 
     if len(kept_lines) > max_lines:
@@ -65,16 +82,17 @@ def limit_diff_size(diff_text: str, max_files: int = 10, max_lines: int = 200) -
         truncated_lines = True
 
     data = "\n".join(kept_lines)
-    return data, truncated_files, truncated_lines
+    return data, truncated_files, truncated_lines, exclude_files_count
 
 def apply_safe_mode(diff_text: str, policy: SafeModePolicy) -> SanitizeResult:
     original_line_count = len(diff_text.splitlines())
     truncated_files = False
     truncated_lines = False
     masked_count = 0
+    exclude_files_count = 0
 
     if policy.enabled:
-        diff_text, truncated_files, truncated_lines = limit_diff_size(diff_text, policy.max_files, policy.max_lines)
+        diff_text, truncated_files, truncated_lines, exclude_files_count = limit_diff_size(diff_text, policy.max_files, policy.max_lines, policy.exclude_files)
 
         if policy.mask_secrets:
             diff_text, masked_count = mask_sensitive_data(diff_text)
@@ -87,4 +105,5 @@ def apply_safe_mode(diff_text: str, policy: SafeModePolicy) -> SanitizeResult:
         truncated_lines=truncated_lines,
         original_line_count=original_line_count,
         final_line_count=final_line_count,
+        exclude_files_count=exclude_files_count,
     )
