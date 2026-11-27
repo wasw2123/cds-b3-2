@@ -22,7 +22,7 @@ def build_commit_prompts(
     """
     반환값: system_prompt, user_prompt
     - 커밋 제목 1줄 필수 (50자 이내, 최대 72자)
-    - 본문에는 변경 파일 1~3개 언급 또는 핵심 변경 사항 1~2개 볼릿(`- `) 요약 포함
+    - 본문에는 변경 파일 1~3개 언급 또는 핵심 변경 사항 1~2개 불릿(`- `) 요약 포함
     - 불필요한 인사말이나 코드블럭(```) 없이 순수 커밋 메시지만 출력하도록 작성
     """
     if convention is None:
@@ -44,11 +44,11 @@ def build_commit_prompts(
 - 작성 언어: {convention.language}
 - 인사말, 부연 설명, 코드블록(```) 없이 순수 커밋 메시지만 출력할 것
 """
-    if convention.extra_rules is not None:
+    if convention.extra_rules:
             sys_prompt += "\n" + "\n".join(convention.extra_rules)
 
     user_prompt = f"""
-[현재 브런치]
+[현재 브렌치]
 {git_ctx.branch}
 
 [변경된 파일 목록]
@@ -75,7 +75,8 @@ def build_pr_prompts(
 너는 Git 변경 사항을 분석해 실무 규칙에 맞는 PR 메시지를 작성하는 개발 도우미다.
 
 [출력 형식]
-<PR 제목 1줄>
+<type>: <PR 제목 1줄>
+
 ## Why
 - <왜 기능을 만들었는지>
 
@@ -93,12 +94,12 @@ def build_pr_prompts(
 - 작성 언어: {convention.language}
 - 인사말, 부연 설명, 코드블록(```) 없이 순수 PR 제목과 본문만 출력할 것
 """
-    if convention.extra_rules is not None:
+    if convention.extra_rules:
         sys_prompt += "\n" + "\n".join(convention.extra_rules)
 
 
     user_prompt = f"""
-[현재 브런치]
+[현재 브렌치]
 {git_ctx.branch}
 
 [변경한 파일 목록]
