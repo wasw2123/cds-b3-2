@@ -1,0 +1,239 @@
+# AI 기반 Git 커밋 메시지 / PR 초안 자동 생성기 (`cds-b3-2`)
+
+로컬 Git 저장소의 변경 사항(`git status`, `git diff`)을 수집하여 AI API(OpenAI 호환 게이트웨이)로 전달하고, 실무 규칙에 맞는 **커밋 메시지**와 **Pull Request 제목/본문 초안**을 터미널에 자동 생성해 주는 Python CLI 도구입니다.
+
+---
+
+## 주요 기능
+
+- **Git 변경 사항 자동 수집** (`src/git_client.py`)
+  - 현재 브랜치, `git status --short`(변경 파일 목록), `git diff`(staged / unstaged / 기준 브랜치 비교)를 수집합니다.
+  - 변경 사항이 없거나 Git 저장소가 아닌 경우 안내 메시지를 출력하고 안전하게 종료합니다.
+- **Safe Mode 기본 활성화 (보안 및 전송량 제한)** (`src/sanitizer.py`)
+  - 외부 AI 서버로 코드가 전송되기 전에 **파일 수(기본 10개)** 및 **줄 수(기본 200줄)**를 먼저 제한하고, 살아남은 텍스트에서 6종의 민감정보 패턴을 정규표현식으로 마스킹합니다.
+  - 보안을 위해 기본적으로 켜져 있으며(`--safe-mode`), 끌 때만 `--no-safe-mode`를 사용합니다.
+- **OpenAI 호환 REST API 직접 연동 (`httpx`)** (`src/ai_client.py`)
+  - 환경변수 `AI_API_KEY`로 인증하며, `model`, `temperature`, `max_tokens`, `timeout` 파라미터를 CLI 옵션으로 제어합니다.
+  - 키 누락, 타임아웃, 네트워크 연결 실패, HTTP 상태 코드 오류 시 원인을 포함한 에러 메시지를 출력합니다.
+- **프롬프트 설계 및 출력 형식 검증/재요청** (`src/prompts.py`, `src/validator.py`)
+  - 커밋 제목 길이(50자 권장, 최대 72자), 변경 파일 언급 여부, 불릿(`- `) 형식을 검증합니다.
+  - PR 제목 길이(최대 80자), 필수 섹션(`## Why`, `## What`, `## How to Test`) 및 각 섹션별 최소 1개 불릿 포함 여부를 검증합니다.
+  - 마크다운 코드펜스(` ``` `)를 자동 제거하고, 규칙 위반 시 오류 사유를 반영해 재요청합니다(최대 3회 제한, 정상 시 1회 호출).
+
+---
+
+## 프로젝트 구조
+
+```text
+cds-b3-2/
+├── main.py              # CLI 진입점 (argparse 파싱, 전체 실행 흐름 오케스트레이션)
+├── src/
+│   ├── __init__.py
+│   ├── git_client.py    # git status / git diff / branch 수집 및 GitError 처리
+│   ├── sanitizer.py     # Safe Mode (diff 크기 제한 및 정규식 민감정보 마스킹)
+│   ├── ai_client.py     # httpx 기반 OpenAI 호환 REST API 호출 및 예외 처리
+│   ├── prompts.py       # commit / pr 시스템·유저 프롬프트 조립 (ConventionConfig)
+│   └── validator.py     # 코드펜스 제거, 길이·섹션·불릿·파일명 검증 및 후처리
+├── docs/                # 미션 명세서 및 학습·설계 문서
+├── .env.example         # 환경변수 설정 템플릿
+├── pyproject.toml       # 프로젝트 메타데이터 및 의존성 정의
+└── README.md            # 사용 가이드 문서
+```
+
+---
+
+## 사전 요구사항 및 설치 방법
+
+- **Python**: 3.10 이상 (개발 환경: Python 3.13)
+- **Git**: 로컬에 `git` CLI 설치 및 초기화된 Git 저장소
+- **패키지 매니저**: [`uv`](https://docs.astral.sh/uv/) (또는 `pip`)
+
+### 1. 저장소 클론 및 의존성 설치
+
+```bash
+git clone <REPOSITORY_URL>
+cd cds-b3-2
+
+# uv를 사용하는 경우 (권장)
+uv sync
+```
+
+*(직접 가상환경과 `pip`을 사용하는 경우 `httpx`, `python-dotenv`, `pyyaml` 패키지를 설치하세요.)*
+
+---
+
+## 환경변수(API Key) 설정 방법
+
+API Key는 보안을 위해 코드에 하드코딩하지 않고 **환경변수**로만 관리합니다.
+
+### 방법 1: 터미널에서 직접 설정 (macOS / Linux)
+
+```bash
+export AI_API_KEY="YOUR_API_KEY"
+
+# (선택) 다른 OpenAI 호환 엔드포인트를 사용할 경우에만 지정
+# 기본값: https://copa.codyssey.kr/v1
+export AI_API_BASE_URL="https://copa.codyssey.kr/v1"
+```
+
+### 방법 2: `.env` 파일 사용 (로컬 개발용)
+
+`.env.example`을 복사해 `.env` 파일을 생성하고 키를 입력합니다. (`.env`는 `.gitignore`에 등록되어 Git에 커밋되지 않습니다.)
+
+```bash
+cp .env.example .env
+```
+
+```dotenv
+AI_API_KEY="YOUR_API_KEY"
+AI_API_BASE_URL="https://copa.codyssey.kr/v1"
+```
+
+---
+
+## 사용 방법 및 CLI 옵션
+
+프로젝트 루트(Git 저장소)에서 아래 명령을 실행합니다.
+
+### 기본 명령어
+
+```bash
+# 커밋 메시지 자동 생성
+uv run python main.py commit
+
+# staged(git add)된 변경 사항만 대상으로 커밋 메시지 생성
+uv run python main.py commit --staged
+
+# Pull Request 제목/본문 초안 생성 (현재 작업 변경 사항 기준)
+uv run python main.py pr
+
+# 기준 브랜치(예: main)와 현재 브랜치(HEAD) 비교로 PR 초안 생성
+uv run python main.py pr --base main
+
+# 도움말 확인
+uv run python main.py --help
+uv run python main.py commit --help
+uv run python main.py pr --help
+```
+
+### 전체 옵션 표
+
+| 옵션 | 적용 명령 | 기본값 | 설명 |
+| :--- | :---: | :---: | :--- |
+| `--model` | 공통 | `gpt-5.4-mini` | 호출할 AI 모델 ID |
+| `--temperature` | 공통 | `0.2` | 생성 무작위성 (낮을수록 일관된 형식 유지) |
+| `--max-tokens` | 공통 | `600` | 최대 출력 토큰 수 |
+| `--timeout` | 공통 | `30.0` | HTTP 응답 대기 시간(초) |
+| `--safe-mode` / `--no-safe-mode` | 공통 | `True` (켜짐) | 민감정보 마스킹 및 diff 크기 제한 ON/OFF |
+| `--max-files` | 공통 | `10` | Safe Mode 시 전송할 최대 파일 수 |
+| `--max-lines` | 공통 | `200` | Safe Mode 시 전송할 최대 diff 줄 수 |
+| `--staged` | `commit` | `False` | `git diff --staged` 변경 사항만 수집 |
+| `--base` | `pr` | `None` | 비교 기준 브랜치 지정 (`git diff <base>...HEAD`) |
+
+### 옵션 조합 예시
+
+```bash
+# 모델·파라미터를 직접 지정해 커밋 메시지 생성
+uv run python main.py commit --model gpt-5.4 --temperature 0.3 --max-tokens 400
+
+# Safe Mode 제한 기준을 조정해 PR 초안 생성
+uv run python main.py pr --base main --max-files 5 --max-lines 150
+
+# Safe Mode를 끄고 전체 diff 전송
+uv run python main.py commit --no-safe-mode
+```
+
+---
+
+## 실행 및 출력 예시
+
+### 1. 커밋 메시지 생성 (`uv run python main.py commit`)
+
+```text
+[INFO] Git Status 수집 완료. 6개 파일 변경 감지
+[INFO] Git diff 수집 완료. 213줄
+[INFO] 마스크 처리된 횟수: 0회
+[INFO] 최종 적용 라인: 200줄
+[INFO] AI API 요청 중...
+[DONE] 생성 완료 (AI API 호출 횟수: 1회)
+
+--- Commit Message ---
+feat: CLI 실행 흐름과 PR/커밋 생성 지원
+
+- main.py에 main 진입점, timeout 옵션, AI/Git 예외 처리, 검증 재시도 로직을 추가해 커밋/PR 메시지 생성을 실제 실행 가능하게 구성
+- src/git_client.py, src/prompts.py, src/ai_client.py에서 PR용 변경 파일 수집 보강 및 프롬프트/문구 정리
+----------------------
+```
+
+### 2. PR 제목/본문 생성 (`uv run python main.py pr --base main`)
+
+```text
+[INFO] 현재 브렌치: feat/cli
+[INFO] Git Status 수집 완료. 3개 파일 변경 감지
+[INFO] Git diff 수집 완료. 281줄
+[INFO] 마스크 처리된 횟수: 0회
+[INFO] 최종 적용 라인: 200줄
+[INFO] AI API 요청 중...
+[DONE] 생성 완료 (AI API 호출 횟수: 1회)
+
+--- PR Title ---
+feat: CLI 서브커맨드와 PR 프롬프트/검증 로직 추가
+
+--- PR Body ---
+## Why
+- 커밋 메시지 생성과 PR 메시지 생성을 하나의 CLI에서 분리해 사용할 수 있도록 하기 위해
+- AI 출력 형식을 실무 규칙에 맞게 통제하고, 결과물의 일관성을 높이기 위해
+- 코드블록 제거 및 길이 검증으로 생성 결과의 품질을 안정화하기 위해
+
+## What
+- `commit`, `pr` 서브커맨드를 지원하는 argparse 기반 CLI 파서를 추가함
+- 커밋/PR 각각에 맞는 시스템 프롬프트와 사용자 프롬프트 생성 로직을 분리함
+- PR 메시지용 출력 형식과 작성 규칙을 정의하는 `ConventionConfig`를 추가함
+- AI 응답에서 코드펜스를 제거하고 커밋 결과를 검증하는 `ValidationResult` 및 검증 함수 초안을 추가함
+
+## How to Test
+- `python main.py --help`로 최상위 CLI와 서브커맨드가 노출되는지 확인
+- `python main.py commit --help`, `python main.py pr --help`로 각 옵션이 정상 표시되는지 확인
+- 샘플 diff를 넣어 프롬프트 생성 결과에 `## Why`, `## What`, `## How to Test` 형식이 포함되는지 확인
+- AI 응답 예시를 `validate_and_format_commit`에 넣어 코드블록 제거와 제목 길이 검증이 동작하는지 확인
+
+----------------------
+```
+
+### 3. 예외 상황 출력 예시
+
+```text
+# API Key 미설정 시
+[ERROR] ai api key 값이 비어있습니다.
+
+# 변경 사항이 없을 때
+[INFO] 변경 사항이 없습니다.
+
+# 네트워크 연결 실패 시
+[ERROR] 네트워크 연결에 실패하였습니다.
+```
+
+---
+
+## 보안 및 운영 주의사항
+
+### 1. 민감정보 포함 가능성과 Safe Mode 대응
+`git diff`에는 테스트 중 임시로 입력한 API 키, 토큰, 이메일 등이 포함될 수 있습니다. 본 도구는 **기본적으로 Safe Mode가 활성화(`--safe-mode`)**되어 아래 순서로 전송 데이터를 보호합니다.
+
+1. **전송량 제한 (선행 적용)**: 최대 `--max-files`(기본 10개 파일), `--max-lines`(기본 200줄)로 diff를 축소하여 불필요한 대용량 파일 전송 및 토큰 낭비를 방지합니다.
+2. **정규표현식 기반 민감정보 마스킹 (6종)**:
+   - 휴대폰 번호 (`010-XXXX-XXXX`) → `[REDACTED_PHONE]`
+   - 이메일 주소 → `[REDACTED_EMAIL]`
+   - 교육장 API Key (`sk-cody-live-...`) → `[REDACTED_AI_API_KEY]`
+   - GitHub Personal Access Token (`ghp_...`) → `[REDACTED_GITHUB_TOKEN]`
+   - HTTP `Bearer` 인증 토큰 → `Bearer [REDACTED_TOKEN]`
+   - 비밀 변수 할당 (`api_key`, `secret`, `token`, `password`) → `변수명="[REDACTED]"`
+
+> 정규표현식 마스킹은 모든 패턴을 100% 완벽히 탐지하지는 못하므로, 민감한 파일(`.env`, 인증서 등)은 애초에 `.gitignore`로 추적에서 제외하고 생성 결과는 반드시 사용자가 직접 검토한 뒤 적용하세요.
+
+### 2. 비용·요청 횟수 제한 및 권장 사용법
+- **기본 모델 선정 (`gpt-5.4-mini`)**: 차감 배수가 `0.5`로 가장 경제적이면서 `temperature`와 `max_tokens` 파라미터를 모두 정상 지원합니다. *(참고: `gpt-5-mini`는 추론 계열 모델 특성상 `temperature`/`max_tokens` 전달 시 게이트웨이에서 `502 provider_error`를 반환하여 `gpt-5.4-mini`를 기본값으로 채택했습니다.)*
+- **요청 횟수 제어**: 정상 동작 시 **1회 호출**로 결과를 생성하며, 출력 형식 검증 실패 시에만 오류 피드백을 담아 재요청합니다(최대 3회 상한, 실행 로그에 실제 호출 횟수 표시).
+- **권장 사용법**:
+  - `git add`로 커밋할 파일만 묶은 뒤 `commit --staged`로 실행하면 입력 토큰을 줄이고 더 정확한 커밋 메시지를 얻을 수 있습니다.
+  - 본 도구는 텍스트 초안 출력까지만 담당하며, `git push`나 GitHub PR 자동 생성은 수행하지 않습니다. 출력된 초안을 검토·수정한 뒤 직접 커밋/PR에 반영하세요.
