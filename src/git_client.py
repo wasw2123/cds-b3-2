@@ -49,6 +49,7 @@ def collect_git_context(staged_only: bool = False, base_branch: str | None = Non
 
     if base_branch:
         diff_text = run_git_command(["diff", f"{base_branch}...HEAD"]).strip()
+        changed_files = run_git_command(["diff", "--name-only", f"{base_branch}...HEAD"]).splitlines()
 
     elif staged_only:
         diff_text = run_git_command(["diff", "--staged"]).strip()
