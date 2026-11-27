@@ -43,7 +43,7 @@ def get_api_key() -> str:
 
 def gen_completion(sys_prompt: str, user_prompt: str, config: AIRequestConfig, client: httpx.Client | None = None) -> AIResponse:
     """
-    OpenAI 호환 /chat/completions 엔드포인드를 1회 호출해서 AIResponse 반환
+    OpenAI 호환 /chat/completions 엔드포인트를 1회 호출해서 AIResponse 반환
     """
 
     api_key = get_api_key()
