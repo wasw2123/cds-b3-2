@@ -218,10 +218,11 @@ feat: CLI 서브커맨드와 PR 프롬프트/검증 로직 추가
 ## 보안 및 운영 주의사항
 
 ### 1. 민감정보 포함 가능성과 Safe Mode 대응
-`git diff`에는 테스트 중 임시로 입력한 API 키, 토큰, 이메일 등이 포함될 수 있습니다. 본 도구는 **기본적으로 Safe Mode가 활성화(`--safe-mode`)**되어 아래 순서로 전송 데이터를 보호합니다.
+`git diff`에는 테스트 중 임시로 입력한 API 키, 토큰, 이메일 등이 포함될 수 있습니다. 본 도구는 **기본적으로 Safe Mode가 활성화(`--safe-mode`)**되어 아래 3단계 순서로 전송 데이터를 보호합니다.
 
-1. **전송량 제한 (선행 적용)**: 최대 `--max-files`(기본 10개 파일), `--max-lines`(기본 200줄)로 diff를 축소하여 불필요한 대용량 파일 전송 및 토큰 낭비를 방지합니다.
-2. **정규표현식 기반 민감정보 마스킹 (6종)**:
+1. **민감·대용량 파일 블록 제외 (`exclude_files`)**: `.env`, `uv.lock`, `package-lock.json`, `.pem`, `.key`가 포함된 diff 블록 전체를 전송 대상에서 제외하고 제외된 파일 수를 집계합니다.
+2. **전송량 제한 (선행 적용)**: 최대 `--max-files`(기본 **10개 파일**), `--max-lines`(기본 **200줄**)로 diff를 축소하여 불필요한 대용량 전송 및 토큰 낭비를 방지합니다.
+3. **정규표현식 기반 민감정보 마스킹 (6종)**:
    - 휴대폰 번호 (`010-XXXX-XXXX`) → `[REDACTED_PHONE]`
    - 이메일 주소 → `[REDACTED_EMAIL]`
    - 교육장 API Key (`sk-cody-live-...`) → `[REDACTED_AI_API_KEY]`
@@ -237,3 +238,72 @@ feat: CLI 서브커맨드와 PR 프롬프트/검증 로직 추가
 - **권장 사용법**:
   - `git add`로 커밋할 파일만 묶은 뒤 `commit --staged`로 실행하면 입력 토큰을 줄이고 더 정확한 커밋 메시지를 얻을 수 있습니다.
   - 본 도구는 텍스트 초안 출력까지만 담당하며, `git push`나 GitHub PR 자동 생성은 수행하지 않습니다. 출력된 초안을 검토·수정한 뒤 직접 커밋/PR에 반영하세요.
+
+---
+
+## 보너스 과제 증빙
+
+### 안전 모드(Safe Mode) 고도화 정책 및 ON/OFF 비교
+
+#### 적용 정책 (숫자 기준 포함)
+| 항목 | 기본값 / 정책 | 조정 방법 |
+| :--- | :--- | :--- |
+| 기본 활성화 여부 | **ON (`True`)** (Secure by Default) | `--safe-mode` / `--no-safe-mode` |
+| 최대 전송 파일 수 | **10개 파일** | `--max-files <N>` |
+| 최대 전송 diff 줄 수 | **200줄** | `--max-lines <N>` |
+| 제외 파일 패턴 (5종) | `.env`, `uv.lock`, `package-lock.json`, `.pem`, `.key` | `SafeModePolicy.exclude_files` |
+| 정규표현식 마스킹 규칙 (6종) | 휴대폰, 이메일, `sk-cody-live-*`, `ghp_*`, `Bearer` 토큰, 비밀 변수 할당 | `MASK_PATTERN` |
+
+#### 테스트 1: 민감정보·제외 파일 포함 복합 diff (총 233줄) ON/OFF 비교
+
+`.env`, `uv.lock` 파일 블록과 6종 민감정보가 포함된 233줄짜리 샘플 diff에 `apply_safe_mode()`를 적용한 결과 비교입니다.
+
+| 지표 | Safe Mode OFF (`enabled=False`) | Safe Mode ON (`max_files=10, max_lines=200`) |
+| :--- | :---: | :---: |
+| 원본 diff 줄 수 | 233줄 | 233줄 |
+| 최종 전송 줄 수 | **233줄** (`truncated_lines=False`) | **200줄** (`truncated_lines=True`) |
+| 제외된 파일 블록 수 | 0개 (`.env`, `uv.lock` 원본 포함) | **2개** (`.env`, `uv.lock` 블록 전체 제거) |
+| 마스킹 처리 건수 | 0건 (민감정보 원문 그대로 노출) | **8건** (6종 패턴 전부 `[REDACTED]` 치환) |
+
+- **Safe Mode OFF 전송 텍스트 일부 (민감정보 및 `.env` 원문 노출)**:
+  ```diff
+  diff --git a/.env b/.env
+  +AI_API_KEY="sk-cody-live-abcdefghijklmnopqrstuvwxyz123456"
+  +DB_PASSWORD="super_secret_db_password"
+  diff --git a/uv.lock b/uv.lock
+  +version = 1
+  diff --git a/src/config.py b/src/config.py
+  +CONTACT_PHONE = "010-1234-5678"
+  ```
+- **Safe Mode ON 전송 텍스트 일부 (`.env`/`uv.lock` 제거 + 6종 민감정보 마스킹 + 200줄 제한)**:
+  ```diff
+  diff --git a/src/config.py b/src/config.py
+  +CONTACT_PHONE = "[REDACTED_PHONE]"
+  +ADMIN_EMAIL = "[REDACTED_EMAIL]"
+  +API_TOKEN="[REDACTED]"
+  +GITHUB_TOKEN="[REDACTED]"
+  +AUTH_HEADER = "Bearer [REDACTED_TOKEN]"
+  +DB_SECRET="[REDACTED]"
+  ```
+
+#### 테스트 2: 실제 CLI 실행 (`--safe-mode --max-lines 50` vs `--no-safe-mode`)
+
+동일한 변경 사항(105줄 diff)에서 CLI 옵션으로 Safe Mode ON/OFF를 전환해 실행한 결과입니다.
+
+- **Safe Mode ON (`uv run python main.py commit --safe-mode --max-lines 50`)**:
+  ```text
+  [INFO] Git Status 수집 완료. 3개 파일 변경 감지
+  [INFO] Git diff 수집 완료. 105줄
+  [INFO] 마스크 처리된 횟수: 0회
+  [INFO] 최종 적용 라인: 50줄
+  [INFO] 제외된 파일 수: 0개
+  [INFO] AI API 요청 중...
+  [DONE] 생성 완료 (AI API 호출 횟수: 1회)
+  ```
+- **Safe Mode OFF (`uv run python main.py commit --no-safe-mode`)**:
+  ```text
+  [INFO] Git Status 수집 완료. 3개 파일 변경 감지
+  [INFO] Git diff 수집 완료. 105줄
+  [INFO] AI API 요청 중...
+  [DONE] 생성 완료 (AI API 호출 횟수: 1회)
+  ```
