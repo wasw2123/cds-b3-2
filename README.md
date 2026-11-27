@@ -407,3 +407,83 @@ extra_rules:
   ## Checklist
   - [ ] 로컬 실행 확인
   ```
+
+---
+
+### 실제 리포지토리에 적용하여 PR 1건 완성하기
+
+#### 적용 대상 및 PR 링크
+- **대상 리포지토리**: https://github.com/wasw2123/cds-b2-1
+- **작업 브랜치**: `fix/print_msg` → `main` (병합 완료, 머지 커밋 `1b1c336`)
+- **완성된 PR 링크**: https://github.com/wasw2123/cds-b2-1/pull/1
+
+#### 실제 코드 수정 내용
+- `budget_app/cli.py` (+8줄): `list`와 `search` 명령 실행 시 조회 결과가 비어 있으면 아무 출력도 되지 않던 문제를 개선하기 위해 `found` 플래그를 추가하고, 결과가 없을 때 `[데이터 없음]`을 출력하도록 수정
+- `uv.lock` (+8줄): `uv` 실행 시 생성된 프로젝트 의존성 잠금 파일 반영
+
+#### 본 도구 실행 결과 (AI 초안 원문)
+
+1. **커밋 메시지 생성 (`commit`)**
+   ```text
+   $ uv run --project /Users/yimiro/Desktop/cds/cds-b3-2 \
+       python /Users/yimiro/Desktop/cds/cds-b3-2/main.py commit \
+       --config /Users/yimiro/Desktop/cds/cds-b3-2/.ai-gitgen.yml
+   [INFO] Git Status 수집 완료. 2개 파일 변경 감지
+   [INFO] Git diff 수집 완료. 36줄
+   [INFO] 마스크 처리된 횟수: 0회
+   [INFO] 최종 적용 라인: 36줄
+   [INFO] 제외된 파일 수: 0개
+   [INFO] AI API 요청 중...
+   [DONE] 생성 완료 (AI API 호출 횟수: 1회)
+
+   --- Commit Message ---
+   fix(cli): 빈 조회 시 데이터 없음 출력
+
+   - budget_app/cli.py에서 list/search 결과가 없을 때 `[데이터 없음]`을 출력하도록 수정했어요.
+   - uv.lock은 의존성 잠금 상태를 갱신했어요.
+   ----------------------
+   ```
+
+2. **PR 제목/본문 생성 (`pr`)**
+   ```text
+   $ uv run --project /Users/yimiro/Desktop/cds/cds-b3-2 \
+       python /Users/yimiro/Desktop/cds/cds-b3-2/main.py pr \
+       --config /Users/yimiro/Desktop/cds/cds-b3-2/.ai-gitgen.yml
+   [INFO] 현재 브렌치: fix/print_msg
+   [INFO] Git Status 수집 완료. 2개 파일 변경 감지
+   [INFO] Git diff 수집 완료. 36줄
+   [INFO] 마스크 처리된 횟수: 0회
+   [INFO] 최종 적용 라인: 36줄
+   [INFO] 제외된 파일 수: 0개
+   [INFO] AI API 요청 중...
+   [DONE] 생성 완료 (AI API 호출 횟수: 1회)
+
+   --- PR Title ---
+   fix(cli): 목록 조회 시 데이터 없음 메시지 추가
+
+   --- PR Body ---
+   ## Why
+   - `list`와 `search` 결과가 없을 때 아무 출력도 없어 사용자에게 동작 결과가 전달되지 않았습니다.
+   - 조회 결과가 비어 있는 경우에도 명확한 안내 메시지를 보여주기 위해 수정했습니다.
+
+   ## What
+   - `list` 명령에서 조회 결과가 없으면 `[데이터 없음]`을 출력하도록 추가했습니다.
+   - `search` 명령에서도 검색 결과가 없을 때 동일한 안내 메시지를 출력하도록 추가했습니다.
+   - 결과가 하나라도 출력되면 기존처럼 각 거래 내역을 표시하도록 유지했습니다.
+
+   ## How to Test
+   - `budget_app/cli.py`에서 `list` 명령을 실행해 데이터가 없을 때 `[데이터 없음]`이 출력되는지 확인해 주세요.
+   - `search` 명령을 실행해 조건에 맞는 결과가 없을 때 `[데이터 없음]`이 출력되는지 확인해 주세요.
+   - 결과가 있는 경우에는 기존과 동일하게 거래 내역이 출력되는지 확인해 주세요.
+
+   ## Checklist
+   - [ ] 로컬 실행 확인
+   ```
+
+#### 최종 적용 결과 및 "AI 초안 → 최종 PR" 변경점 요약
+1. **PR 제목 유지**: AI 초안(`fix(cli): 목록 조회 시 데이터 없음 메시지 추가`)이 80자 제한과 `.ai-gitgen.yml`의 스코프 규칙(`fix(cli)`)을 정확히 만족하여 원문 그대로 최종 PR 제목으로 채택했습니다.
+2. **PR 본문(`Why` / `What` / `How to Test`) 유지**: `budget_app/cli.py`의 `list`·`search` 빈 조회 분기와 테스트 시나리오가 실제 diff(`found` 플래그 기반 `[데이터 없음]` 출력)와 정확히 일치하여 수정 없이 반영했습니다.
+3. **체크리스트 상태 갱신 (`- [ ]` → `- [x]`)**: AI 초안의 미완료 체크박스(`- [ ] 로컬 실행 확인`)를 실제 로컬 실행 테스트를 마친 뒤 완료 상태(`- [x] 로컬 실행 확인`)로 수정해 최종 PR에 반영했습니다.
+4. **Safe Mode 동작 및 untracked 파일 관찰**: 새로 생성된 `uv.lock`은 untracked 상태여서 `git diff` 본문에는 포함되지 않아 Safe Mode 제외 파일 수에 `0개`로 집계되었지만, `git status` 파일 목록을 통해 AI가 커밋 메시지에 `uv.lock` 변경을 함께 언급한 점을 확인했습니다.
+5. **수동 검토의 필요성 확인**: 실제 커밋(`20886a8`) 작성 시 복사·붙여넣기 과정에서 제목 첫 글자 `f`가 누락(`ix(cli): ...`)되는 실수가 발생해, AI 초안 생성 이후 최종 커밋·PR 등록 직전까지 사람이 직접 검토하는 단계가 중요함을 체감했습니다.
+6. **최종 결과**: 생성한 PR #1(`https://github.com/wasw2123/cds-b2-1/pull/1`)이 `fix/print_msg`에서 `main`으로 정상 병합(`1b1c336`)되어 실제 개발 흐름 적용을 완료했습니다.
