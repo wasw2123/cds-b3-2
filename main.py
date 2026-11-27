@@ -58,6 +58,7 @@ def main() -> int:
     if args.safe_mode:
         print(f"[INFO] 마스크 처리된 횟수: {sanitize_res.masked_count}회")
         print(f"[INFO] 최종 적용 라인: {sanitize_res.final_line_count}줄")
+        print(f"[INFO] 제외된 파일 수: {sanitize_res.exclude_files_count}개")
 
 
     if args.command == "commit":
