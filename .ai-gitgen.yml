@@ -1,0 +1,14 @@
+commit_types:
+  - feat
+  - fix
+  - docs
+  - refactor
+  - test
+  - chore
+use_scope: true
+commit_title_max_len: 50
+pr_title_max_len: 80
+language: ko
+extra_rules:
+  - "커밋 제목에 변경 모듈명을 스코프로 표기할 것 (예: feat(sanitizer): ...)"
+  - "PR 본문은 정중한 해요체로 작성하고, 맨 아래에 '## Checklist' 섹션('- [ ] 로컬 실행 확인')을 포함할 것"

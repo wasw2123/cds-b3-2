@@ -27,12 +27,15 @@ def build_commit_prompts(
     """
     if convention is None:
         convention = ConventionConfig()
+
+    title_format = "<type>(<scope>): <커밋 제목 1줄>" if convention.use_scope else "<type>: <커밋 제목 1줄>"
+
     sys_prompt = f"""
 [역할]
 너는 Git 변경 사항을 분석해 실무 규칙에 맞는 커밋 메시지를 작성하는 개발 도우미다.
 
 [출력 형식]
-<type>: <커밋 제목 1줄>
+{title_format}
 
 - <변경된 파일 언급 및 핵심 변경 요약 1>
 - <핵심 변경 요약 2>
@@ -69,13 +72,14 @@ def build_pr_prompts(
     """
     if convention is None:
         convention = ConventionConfig()
+    title_format = "<type>(<scope>): <PR 제목 1줄>" if convention.use_scope else "<type>: <PR 제목 1줄>"
 
     sys_prompt = f"""
 [역할]
 너는 Git 변경 사항을 분석해 실무 규칙에 맞는 PR 메시지를 작성하는 개발 도우미다.
 
 [출력 형식]
-<type>: <PR 제목 1줄>
+{title_format}
 
 ## Why
 - <왜 기능을 만들었는지>

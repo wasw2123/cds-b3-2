@@ -1,10 +1,13 @@
 
 import argparse
+from pathlib import Path
 import sys
+
+import yaml
 
 from src.ai_client import AIClientError, AIRequestConfig, gen_completion
 from src.git_client import GitError, collect_git_context
-from src.prompts import build_commit_prompts, build_pr_prompts
+from src.prompts import ConventionConfig, build_commit_prompts, build_pr_prompts
 from src.sanitizer import SafeModePolicy, apply_safe_mode
 from src.validator import validate_and_format_commit, validate_and_format_pr
 
@@ -19,6 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--safe-mode", action=argparse.BooleanOptionalAction, default=True, help="민감정보 마스킹 및 diff 크기 제한(기본값 켜짐 / 끄려면 --no-safe-mode)")
     common.add_argument("--max-files", type=int, default=10, help="최대 변경 파일 수")
     common.add_argument("--max-lines", type=int, default=200, help="최대 변경 라인 수")
+    common.add_argument("--config", default="./.ai-gitgen.yml", help="추가 설정")
 
     parser = argparse.ArgumentParser(description="AI기반 Git 자동 커밋, PR 생성기")
 
@@ -31,9 +35,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     return parser
 
+def load_convention(config_path: str | None) -> ConventionConfig | None:
+    if not config_path:
+        return None
+
+    path = Path(config_path)
+    if not path.exists():
+        return None
+    with path.open("r", encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
+        return ConventionConfig(**raw)
 
 def main() -> int:
     args = build_parser().parse_args()
+    convention = load_convention(args.config or None)
 
     try:
         if args.command == "commit":
@@ -62,9 +77,9 @@ def main() -> int:
 
 
     if args.command == "commit":
-        sys_prompt, user_prompt = build_commit_prompts(git_ctx=git_ctx, sanitized_diff=sanitize_res.sanitized_diff)
+        sys_prompt, user_prompt = build_commit_prompts(git_ctx=git_ctx, sanitized_diff=sanitize_res.sanitized_diff, convention=convention if args.config else None)
     elif args.command == "pr":
-        sys_prompt, user_prompt = build_pr_prompts(git_ctx=git_ctx, sanitized_diff=sanitize_res.sanitized_diff)
+        sys_prompt, user_prompt = build_pr_prompts(git_ctx=git_ctx, sanitized_diff=sanitize_res.sanitized_diff, convention=convention if args.config else None )
 
     config = AIRequestConfig(
         model=args.model,
